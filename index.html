@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Review Verdict: movie review sentiment</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@700;800&family=IBM+Plex+Sans:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#e9eff1;--ink:#10222e;--mute:#566b78;--card:#fff;--line:#c9d6dc;--pos:#1f7a5c;--neg:#b3372f;--accent:#10222e}
+@media (prefers-color-scheme:dark){:root{--bg:#0d1a22;--ink:#e6eef2;--mute:#97aab5;--card:#14262f;--line:#27404c;--pos:#4cc79d;--neg:#ff7d72;--accent:#e6eef2}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.6 "IBM Plex Sans",system-ui,sans-serif;padding:clamp(20px,5vw,64px)}
+main{max-width:720px;margin:0 auto}
+h1{font:800 clamp(34px,6vw,56px)/1.05 "Bricolage Grotesque",system-ui,sans-serif;margin:0 0 12px;letter-spacing:-.02em}
+.lead{color:var(--mute);margin:0 0 28px;max-width:60ch}
+textarea{width:100%;min-height:150px;padding:16px;border:2px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:inherit;resize:vertical}
+textarea:focus-visible,button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:14px 0 6px}
+button{font:500 16px "IBM Plex Sans",sans-serif;cursor:pointer}
+#go{background:var(--accent);color:var(--bg);border:0;border-radius:8px;padding:12px 22px}
+#go:disabled{opacity:.45;cursor:not-allowed}
+.chip{background:transparent;color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:14px}
+.chip:hover{border-color:var(--ink)}
+#status{color:var(--mute);font-size:14px;min-height:22px;margin:4px 0 0}
+#out{margin-top:28px;padding:24px;background:var(--card);border:1px solid var(--line);border-radius:10px;display:none}
+#verdict{font:800 clamp(40px,8vw,72px)/1 "Bricolage Grotesque",system-ui,sans-serif;margin:0}
+#out.pos #verdict{color:var(--pos)} #out.neg #verdict{color:var(--neg)}
+.meter{height:10px;background:var(--line);border-radius:5px;margin:18px 0 8px;overflow:hidden}
+#bar{height:100%;width:0;background:var(--pos);transition:width .5s}
+#out.neg #bar{background:var(--neg)}
+#conf{margin:0;color:var(--mute);font-size:15px}
+footer{margin-top:44px;color:var(--mute);font-size:14px;border-top:1px solid var(--line);padding-top:16px}
+@media (prefers-reduced-motion:reduce){#bar{transition:none}}
+</style>
+</head>
+<body>
+<main>
+  <h1>Would this review make you watch the movie?</h1>
+  <p class="lead">Paste a movie review in English. A DistilBERT model fine-tuned for sentiment reads it and tells you whether the reviewer liked the film.</p>
+
+  <label for="txt" class="lead" style="display:block;margin-bottom:8px">Your review</label>
+  <textarea id="txt" placeholder="The acting was wonderful and the ending left me speechless…"></textarea>
+
+  <div class="row">
+    <button id="go" disabled>Check sentiment</button>
+    <button class="chip" data-t="An absolute masterpiece. The cinematography is stunning and the performances feel real from the first minute to the last.">Try a positive review</button>
+    <button class="chip" data-t="I waited two hours for something to happen. The plot made no sense, the dialogue was painful and I regret watching it.">Try a negative review</button>
+  </div>
+  <p id="status" role="status">Starting up…</p>
+
+  <section id="out" aria-live="polite">
+    <p id="verdict"></p>
+    <div class="meter"><div id="bar"></div></div>
+    <p id="conf"></p>
+  </section>
+
+  <footer>
+    Model: <code>distilbert-base-uncased-finetuned-sst-2-english</code>, trained on SST-2 and evaluated on the 25,000 IMDB test reviews in the project notebook. It runs inside your browser, so your text is never sent to a server.
+  </footer>
+</main>
+
+<script type="module">
+import { pipeline, env } from "https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2";
+env.allowLocalModels = false;
+
+const $ = id => document.getElementById(id);
+const go = $("go"), status = $("status"), out = $("out");
+let clf = null;
+
+try {
+  status.textContent = "Downloading the model. This takes a moment on your first visit.";
+  clf = await pipeline("sentiment-analysis", "Xenova/distilbert-base-uncased-finetuned-sst-2-english", {
+    progress_callback: p => {
+      if (p.status === "progress" && p.progress != null)
+        status.textContent = "Downloading the model: " + Math.round(p.progress) + "%";
+    }
+  });
+  status.textContent = "Model ready.";
+  go.disabled = false;
+} catch (e) {
+  console.error(e);
+  status.textContent = "The model could not load. Check your internet connection and reload the page.";
+}
+
+async function run() {
+  const text = $("txt").value.trim();
+  if (!text) { status.textContent = "Paste a review first."; return; }
+  go.disabled = true; status.textContent = "Reading the review…";
+  try {
+    const [r] = await clf(text);
+    const pos = r.label === "POSITIVE";
+    out.className = pos ? "pos" : "neg";
+    out.style.display = "block";
+    $("verdict").textContent = pos ? "Positive" : "Negative";
+    $("bar").style.width = (r.score * 100).toFixed(1) + "%";
+    $("conf").textContent = "The model is " + (r.score * 100).toFixed(1) + "% confident.";
+    status.textContent = "";
+  } catch (e) {
+    console.error(e);
+    status.textContent = "Something went wrong while analysing the text. Try a shorter review.";
+  }
+  go.disabled = false;
+}
+go.addEventListener("click", run);
+document.querySelectorAll(".chip").forEach(b => b.addEventListener("click", () => { $("txt").value = b.dataset.t; if (clf) run(); }));
+</script>
+</body>
+</html>
