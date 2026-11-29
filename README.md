@@ -6,7 +6,7 @@ Binary sentiment classification (positive / negative) of English movie reviews.
 - **Pre-trained transformer:** `distilbert-base-uncased-finetuned-sst-2-english`
 - **Classical baselines:** TF-IDF features + Logistic Regression, Linear SVM, Naive Bayes, Decision Tree, Random Forest
 - **Evaluation:** train-test split (the official 25k/25k split)
-- **Live demo:** https://YOUR-PROJECT.vercel.app  (replace after deploying)
+- **Live demo:**(https://movie-review-sentiment-analysis-6dug-8chvvbf4r-mateenwaqar.vercel.app/)  (replace after deploying)
 
 ## Structure
 ```
